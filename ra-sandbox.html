@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tombstone — Three.js</title>
+  <style>
+    * { margin: 0; box-sizing: border-box; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #fff;
+      cursor: grab;
+    }
+    body:active { cursor: grabbing; }
+    canvas { display: block; }
+  </style>
+</head>
+<body>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"
+      }
+    }
+  </script>
+  <script type="module">
+    import * as THREE from 'three';
+
+    const W = 1.2;
+    const rectH = 1.4;
+    const halfW = W * 0.5;
+    const domeH = 0.25;
+    const depth = 0.05;
+
+    const arcR = (halfW * halfW + domeH * domeH) / (2 * domeH);
+    const arcCy = rectH + domeH - arcR;
+    const thetaR = Math.atan2(rectH - arcCy, halfW);
+    const thetaL = Math.atan2(rectH - arcCy, -halfW);
+
+    function createRaTile(color = 0xcc2222) {
+      const shape = new THREE.Shape();
+      shape.moveTo(-halfW, 0);
+      shape.lineTo(halfW, 0);
+      shape.lineTo(halfW, rectH);
+      shape.absarc(0, arcCy, arcR, thetaR, thetaL, false);
+      shape.lineTo(-halfW, 0);
+
+      const geometry = new THREE.ExtrudeGeometry(shape, {
+        depth,
+        bevelEnabled: false,
+      });
+      geometry.translate(0, 0, -depth * 0.5);
+      geometry.computeBoundingBox();
+      const center = new THREE.Vector3();
+      geometry.boundingBox.getCenter(center);
+      geometry.translate(-center.x, -center.y, -center.z);
+
+      const material = new THREE.MeshStandardMaterial({
+        color,
+        roughness: 0.55,
+        metalness: 0.06,
+      });
+
+      return new THREE.Mesh(geometry, material);
+    }
+
+    function applyPyramidBaseStripe(mesh, stripeColorHex, apexFraction = 2 / 3, fullWidthFraction = 1 / 3) {
+      const geom = mesh.geometry;
+      geom.computeBoundingBox();
+      const bb = geom.boundingBox;
+      const ymin = bb.min.y;
+      const ymax = bb.max.y;
+      const H = ymax - ymin;
+      const shoulderY = ymin + H * fullWidthFraction;
+      const apexY = ymin + H * apexFraction;
+      const halfBase = Math.max(Math.abs(bb.min.x), Math.abs(bb.max.x));
+
+      geom.deleteAttribute('color');
+      const mat = mesh.material;
+      mat.vertexColors = false;
+      mat.needsUpdate = true;
+
+      const stripeLin = new THREE.Color(stripeColorHex);
+      stripeLin.convertSRGBToLinear();
+
+      const uniforms = {
+        uPyramidYmin: { value: ymin },
+        uShoulderY: { value: shoulderY },
+        uPyramidApexY: { value: apexY },
+        uHalfBase: { value: halfBase },
+        uStripeRgb: { value: new THREE.Vector3(stripeLin.r, stripeLin.g, stripeLin.b) },
+      };
+      mat.userData.pyramidStripeUniforms = uniforms;
+
+      mat.onBeforeCompile = (shader) => {
+        Object.assign(shader.uniforms, uniforms);
+        shader.vertexShader =
+          'varying vec3 vStripeLocalPosition;\n' + shader.vertexShader;
+        shader.vertexShader = shader.vertexShader.replace(
+          '#include <project_vertex>',
+          'vStripeLocalPosition = transformed;\n#include <project_vertex>'
+        );
+        shader.fragmentShader = shader.fragmentShader.replace(
+          '#include <common>',
+          `#include <common>
+          uniform float uPyramidYmin;
+          uniform float uShoulderY;
+          uniform float uPyramidApexY;
+          uniform float uHalfBase;
+          uniform vec3 uStripeRgb;
+          varying vec3 vStripeLocalPosition;
+          `
+        );
+        shader.fragmentShader = shader.fragmentShader.replace(
+          '#include <color_fragment>',
+          `#include <color_fragment>
+          {
+            vec3 lp = vStripeLocalPosition;
+            float inY = step(uPyramidYmin, lp.y) * step(lp.y, uPyramidApexY);
+            float belowShoulder = step(lp.y, uShoulderY + 1e-5);
+            float taperH = max(uPyramidApexY - uShoulderY, 1e-5);
+            float maxXTaper = uHalfBase * (uPyramidApexY - lp.y) / taperH;
+            float maxX = mix(maxXTaper, uHalfBase + 1e-5, belowShoulder);
+            float inX = step(abs(lp.x), maxX + 1e-5);
+            float inStripe = inY * inX;
+            diffuseColor.rgb = mix(diffuseColor.rgb, uStripeRgb, inStripe);
+          }`
+        );
+      };
+      mat.needsUpdate = true;
+    }
+
+    function createPyramidIconTexture() {
+      const cw = 560;
+      const ch = 400;
+      const canvas = document.createElement('canvas');
+      canvas.width = cw;
+      canvas.height = ch;
+      const ctx = canvas.getContext('2d');
+      const baseW = 220;
+      const triH = 180;
+      const halfB = baseW * 0.5;
+      const baselineY = ch - 48;
+      const glowBaselineY = baselineY + 15;
+      const leftCx = cw * 0.5 - 50;
+      const rightCx = leftCx + 80;
+
+      function drawTriangleScaled(cx, scale, baseY = baselineY) {
+        const hb = halfB * scale;
+        const th = triH * scale;
+        ctx.beginPath();
+        ctx.moveTo(cx - hb, baseY);
+        ctx.lineTo(cx + hb, baseY);
+        ctx.lineTo(cx, baseY - th);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      ctx.clearRect(0, 0, cw, ch);
+
+      function drawPurpleGlowPass(scale, alpha) {
+        ctx.fillStyle = `rgba(146, 88, 155, ${alpha})`;
+        drawTriangleScaled(rightCx, scale, glowBaselineY);
+        drawTriangleScaled(leftCx, scale, glowBaselineY);
+      }
+
+      drawPurpleGlowPass(1.25, 0.15);
+      drawPurpleGlowPass(1.15, 0.25);
+      drawPurpleGlowPass(1.05, 0.35);
+
+      ctx.fillStyle = '#000000';
+      drawTriangleScaled(rightCx, 1);
+      drawTriangleScaled(leftCx, 1);
+
+      const texture = new THREE.CanvasTexture(canvas);
+      texture.colorSpace = THREE.SRGBColorSpace;
+      texture.anisotropy = 8;
+      return texture;
+    }
+
+    const tileRedRa = createRaTile(0xE00007);
+    const tileWaterRa = createRaTile(0xB8E2E9);
+    const tilePyramidRa = createRaTile(0x73196A);
+    applyPyramidBaseStripe(tilePyramidRa, 0x03122c, 0.75, 0.6);
+
+    {
+      const apexFraction = 0.75;
+      const g = tilePyramidRa.geometry;
+      g.computeBoundingBox();
+      const bb = g.boundingBox;
+      const ymin = bb.min.y;
+      const ymax = bb.max.y;
+      const H = ymax - ymin;
+      const apexY = ymin + H * apexFraction;
+      const midY = (apexY + ymax) * 0.52;
+
+      const iconTex = createPyramidIconTexture();
+      const aspect = 560 / 400;
+      const planeH = (ymax - apexY) * 0.88;
+      const planeW = planeH * aspect;
+
+      const iconMat = new THREE.MeshBasicMaterial({
+        map: iconTex,
+        color: 0xffffff,
+        transparent: true,
+        depthWrite: true,
+        side: THREE.DoubleSide,
+        alphaTest: 0.05,
+      });
+
+      const iconPlane = new THREE.Mesh(new THREE.PlaneGeometry(planeW, planeH), iconMat);
+      iconPlane.position.set(0, midY, -0.06);
+      iconPlane.rotation.y = Math.PI;
+      tilePyramidRa.add(iconPlane);
+    }
+
+    const tileScale = 1 / 3;
+    const spreadFullSize = 1.45;
+    const edgeGapFullSize = spreadFullSize - 2 * halfW;
+    const edgeGap = edgeGapFullSize * 0.25;
+    const spread = edgeGap + 2 * halfW * tileScale;
+
+    tileRedRa.position.x = -spread;
+    tileWaterRa.position.x = 0;
+    tilePyramidRa.position.x = spread;
+
+    tileRedRa.scale.setScalar(tileScale);
+    tileWaterRa.scale.setScalar(tileScale);
+    tilePyramidRa.scale.setScalar(tileScale);
+
+    const orbitRoot = new THREE.Group();
+    orbitRoot.rotation.y = 2.3;
+    orbitRoot.add(tileRedRa, tileWaterRa, tilePyramidRa);
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0xffffff);
+    scene.add(orbitRoot);
+
+    const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 100);
+    camera.position.set(0, 0, 4.2);
+    camera.lookAt(0, 0, 0);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    document.body.appendChild(renderer.domElement);
+
+    scene.add(new THREE.AmbientLight(0xffffff, 0.45));
+
+    const dir = new THREE.DirectionalLight(0xffffff, 1.15);
+    dir.position.set(-3.8, 5.0, 4.2);
+    scene.add(dir);
+
+    function onResize() {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    }
+    window.addEventListener('resize', onResize);
+
+    const canvas = renderer.domElement;
+    const vPrev = new THREE.Vector3();
+    const vCurr = new THREE.Vector3();
+    const axis = new THREE.Vector3();
+    const quat = new THREE.Quaternion();
+    const quatMesh = new THREE.Quaternion();
+
+    let dragging = false;
+    let lastT = 0;
+
+    const spinAxis = new THREE.Vector3(0, 1, 0);
+    let spinSpeed = 0;
+
+    function projectTrackball(px, py, target) {
+      const rect = canvas.getBoundingClientRect();
+      const x = ((px - rect.left) / rect.width) * 2 - 1;
+      const y = -((py - rect.top) / rect.height) * 2 + 1;
+      const r2 = x * x + y * y;
+      const z = r2 <= 1 ? Math.sqrt(1 - r2) : 0;
+      const len = Math.sqrt(x * x + y * y + z * z);
+      return target.set(x / len, y / len, z / len);
+    }
+
+    function pointerDown(e) {
+      dragging = true;
+      lastT = performance.now();
+      projectTrackball(e.clientX, e.clientY, vPrev);
+      spinSpeed = 0;
+    }
+
+    function pointerMove(e) {
+      if (!dragging) return;
+      const t = performance.now();
+      const dt = Math.max((t - lastT) / 1000, 1e-4);
+      lastT = t;
+
+      projectTrackball(e.clientX, e.clientY, vCurr);
+      axis.crossVectors(vPrev, vCurr);
+      const sin = axis.length();
+      if (sin > 1e-6) {
+        axis.multiplyScalar(1 / sin);
+        const cos = THREE.MathUtils.clamp(vPrev.dot(vCurr), -1, 1);
+        const angle = Math.atan2(sin, cos);
+        quat.setFromAxisAngle(axis, angle);
+        orbitRoot.quaternion.premultiply(quat);
+        spinAxis.copy(axis);
+        spinSpeed = angle / dt;
+      }
+      vPrev.copy(vCurr);
+    }
+
+    function pointerUp() {
+      dragging = false;
+    }
+
+    canvas.addEventListener('pointerdown', (e) => {
+      canvas.setPointerCapture(e.pointerId);
+      pointerDown(e);
+    });
+    canvas.addEventListener('pointermove', pointerMove);
+    canvas.addEventListener('pointerup', (e) => {
+      try {
+        canvas.releasePointerCapture(e.pointerId);
+      } catch (_) {}
+      pointerUp();
+    });
+    canvas.addEventListener('pointercancel', pointerUp);
+    canvas.addEventListener('lostpointercapture', pointerUp);
+
+    const dampingPerSecond = 8.5;
+
+    let lastFrame = performance.now();
+    function tick(now) {
+      requestAnimationFrame(tick);
+      const dt = Math.min((now - lastFrame) / 1000, 0.05);
+      lastFrame = now;
+      if (!dragging && spinSpeed > 1e-5) {
+        const step = spinSpeed * dt;
+        quatMesh.setFromAxisAngle(spinAxis, step);
+        orbitRoot.quaternion.premultiply(quatMesh);
+        spinSpeed *= Math.exp(-dampingPerSecond * dt);
+      }
+      renderer.render(scene, camera);
+    }
+    tick(performance.now());
+  </script>
+</body>
+</html>

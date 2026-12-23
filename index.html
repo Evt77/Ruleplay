@@ -1,0 +1,557 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Board Game Guide</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Hina+Mincho&display=swap" rel="stylesheet">
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        html, body {
+            width: 100%;
+            height: 100%;
+            background: #ffffff;
+            overflow: hidden;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+            color: #333;
+        }
+
+        header {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            text-align: center;
+            padding: 24px 16px;
+            z-index: 10;
+            pointer-events: none;
+        }
+
+        header h1 {
+            font-size: 14px;
+            font-weight: 400;
+            letter-spacing: 0.15em;
+            text-transform: uppercase;
+            color: #555;
+        }
+
+        #scene {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+        }
+    </style>
+</head>
+<body>
+    <header>
+        <h1>Board Game Guide</h1>
+    </header>
+
+    <div id="scene"></div>
+
+    <script type="importmap">
+    {
+        "imports": {
+            "three": "https://unpkg.com/three@0.160.0/build/three.module.js"
+        }
+    }
+    </script>
+
+    <script type="module">
+        import * as THREE from 'three';
+
+        const container = document.getElementById('scene');
+
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0xFAF9F6);
+
+        const camera = new THREE.PerspectiveCamera(
+            35,
+            window.innerWidth / window.innerHeight,
+            0.1,
+            1000
+        );
+        camera.position.set(0, 0, 6);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+        renderer.setPixelRatio(window.devicePixelRatio);
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        container.appendChild(renderer.domElement);
+
+        const ambient = new THREE.AmbientLight(0xffffff, 1.0);
+        scene.add(ambient);
+
+        const keyLight = new THREE.DirectionalLight(0xffffff, 1.5);
+        keyLight.position.set(4, 6, 6);
+        keyLight.castShadow = true;
+        keyLight.shadow.mapSize.set(1024, 1024);
+        keyLight.shadow.camera.left = -3;
+        keyLight.shadow.camera.right = 3;
+        keyLight.shadow.camera.top = 3;
+        keyLight.shadow.camera.bottom = -3;
+        keyLight.shadow.camera.near = 0.5;
+        keyLight.shadow.camera.far = 20;
+        keyLight.shadow.radius = 6;
+        keyLight.shadow.bias = -0.0005;
+        scene.add(keyLight);
+
+        const fillLight = new THREE.DirectionalLight(0xffffff, 0.5);
+        fillLight.position.set(-4, 2, 3);
+        scene.add(fillLight);
+
+        const rimLight = new THREE.DirectionalLight(0xfff6e6, 0.25);
+        rimLight.position.set(0, -3, -4);
+        scene.add(rimLight);
+
+        function createRoundedBoxGeometry(width, height, depth, radius, smoothness) {
+            const shape = new THREE.Shape();
+            const w = width / 2;
+            const h = height / 2;
+            const r = Math.min(radius, w, h);
+
+            shape.moveTo(-w + r, -h);
+            shape.lineTo(w - r, -h);
+            shape.quadraticCurveTo(w, -h, w, -h + r);
+            shape.lineTo(w, h - r);
+            shape.quadraticCurveTo(w, h, w - r, h);
+            shape.lineTo(-w + r, h);
+            shape.quadraticCurveTo(-w, h, -w, h - r);
+            shape.lineTo(-w, -h + r);
+            shape.quadraticCurveTo(-w, -h, -w + r, -h);
+
+            const extrudeSettings = {
+                depth: depth - radius * 2,
+                bevelEnabled: true,
+                bevelSegments: smoothness,
+                steps: 1,
+                bevelSize: radius,
+                bevelThickness: radius,
+                curveSegments: smoothness
+            };
+
+            const geometry = new THREE.ExtrudeGeometry(shape, extrudeSettings);
+            geometry.translate(0, 0, -(depth - radius * 2) / 2);
+            geometry.computeVertexNormals();
+            return geometry;
+        }
+
+        function createTileFaceTexture() {
+            const size = 512;
+            const canvas = document.createElement('canvas');
+            canvas.width = size;
+            canvas.height = Math.round(size * (33.2 / 22));
+            const ctx = canvas.getContext('2d');
+            const fontSize = 450;
+            const fontSpec = `bold ${fontSize}px "Hina Mincho", serif`;
+
+            function drawFace() {
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+                ctx.font = fontSpec;
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+
+                ctx.shadowColor = '#7a1a10';
+                ctx.shadowOffsetX = 1;
+                ctx.shadowOffsetY = 2;
+                ctx.shadowBlur = 0;
+                ctx.fillStyle = '#c0392b';
+                ctx.fillText('中', canvas.width / 2, canvas.height / 2 + 10);
+
+                ctx.shadowColor = 'transparent';
+                ctx.shadowOffsetX = 0;
+                ctx.shadowOffsetY = 0;
+            }
+
+            drawFace();
+
+            const texture = new THREE.CanvasTexture(canvas);
+            texture.colorSpace = THREE.SRGBColorSpace;
+            texture.anisotropy = 8;
+
+            if (document.fonts && document.fonts.load) {
+                document.fonts.load(fontSpec, '中').then(() => {
+                    drawFace();
+                    texture.needsUpdate = true;
+                }).catch(() => {});
+            }
+
+            return texture;
+        }
+
+        function createGreenDragonTexture() {
+            const size = 512;
+            const canvas = document.createElement('canvas');
+            canvas.width = size;
+            canvas.height = Math.round(size * (33.2 / 22));
+            const ctx = canvas.getContext('2d');
+            const fontSize = 450;
+            const fontSpec = `bold ${fontSize}px "Hina Mincho", serif`;
+
+            function drawFace() {
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+                ctx.font = fontSpec;
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+
+                ctx.shadowColor = '#0d3d1d';
+                ctx.shadowOffsetX = 1;
+                ctx.shadowOffsetY = 2;
+                ctx.shadowBlur = 0;
+                ctx.fillStyle = '#1a7a3a';
+                ctx.fillText('發', canvas.width / 2, canvas.height / 2 + 10);
+
+                ctx.shadowColor = 'transparent';
+                ctx.shadowOffsetX = 0;
+                ctx.shadowOffsetY = 0;
+            }
+
+            drawFace();
+
+            const texture = new THREE.CanvasTexture(canvas);
+            texture.colorSpace = THREE.SRGBColorSpace;
+            texture.anisotropy = 8;
+
+            if (document.fonts && document.fonts.load) {
+                document.fonts.load(fontSpec, '發').then(() => {
+                    drawFace();
+                    texture.needsUpdate = true;
+                }).catch(() => {});
+            }
+
+            return texture;
+        }
+
+        function createWhiteDragonTexture() {
+            const size = 512;
+            const canvas = document.createElement('canvas');
+            canvas.width = size;
+            canvas.height = Math.round(size * (33.2 / 22));
+            const ctx = canvas.getContext('2d');
+
+            function drawFace() {
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+                const blue = '#4a6fa5';
+                ctx.strokeStyle = blue;
+                ctx.lineJoin = 'miter';
+
+                const cornerRadius = 20;
+
+                ctx.lineWidth = 20;
+                ctx.beginPath();
+                ctx.roundRect(70, 90, canvas.width - 140, canvas.height - 180, cornerRadius);
+                ctx.stroke();
+
+                ctx.lineWidth = 16;
+                ctx.beginPath();
+                ctx.roundRect(110, 130, canvas.width - 220, canvas.height - 260, cornerRadius);
+                ctx.stroke();
+
+                const cw = canvas.width;
+                const ch = canvas.height;
+                const r = 20;
+
+                ctx.strokeStyle = '#4a6fa5';
+                ctx.lineWidth = 16;
+
+                ctx.beginPath();
+                ctx.arc(110 + r, 130 + r, r, Math.PI, 1.5 * Math.PI, true);
+                ctx.stroke();
+
+                ctx.beginPath();
+                ctx.arc(cw - 110 - r, 130 + r, r, 1.5 * Math.PI, 2 * Math.PI, true);
+                ctx.stroke();
+
+                ctx.beginPath();
+                ctx.arc(110 + r, ch - 130 - r, r, 0.5 * Math.PI, Math.PI, true);
+                ctx.stroke();
+
+                ctx.beginPath();
+                ctx.arc(cw - 110 - r, ch - 130 - r, r, 0, 0.5 * Math.PI, true);
+                ctx.stroke();
+            }
+
+            drawFace();
+
+            const texture = new THREE.CanvasTexture(canvas);
+            texture.colorSpace = THREE.SRGBColorSpace;
+            texture.anisotropy = 8;
+
+            return texture;
+        }
+
+        function applyFaceColors(geometry, faceColors) {
+            const normals = geometry.attributes.normal;
+            const count = normals.count;
+            const colorArr = new Float32Array(count * 3);
+            const c = new THREE.Color();
+
+            for (let i = 0; i < count; i++) {
+                const nx = normals.getX(i);
+                const ny = normals.getY(i);
+                const nz = normals.getZ(i);
+                const ax = Math.abs(nx);
+                const ay = Math.abs(ny);
+                const az = Math.abs(nz);
+
+                let hex;
+                if (az >= ax && az >= ay) {
+                    hex = nz >= 0 ? faceColors.front : faceColors.back;
+                } else if (ay >= ax) {
+                    hex = ny >= 0 ? faceColors.top : faceColors.bottom;
+                } else {
+                    hex = nx >= 0 ? faceColors.right : faceColors.left;
+                }
+                c.set(hex);
+                colorArr[i * 3] = c.r;
+                colorArr[i * 3 + 1] = c.g;
+                colorArr[i * 3 + 2] = c.b;
+            }
+
+            geometry.setAttribute('color', new THREE.BufferAttribute(colorArr, 3));
+        }
+
+        const tileWidth = 1.1;
+        const tileHeight = 1.66;
+        const tileDepth = 0.825;
+        const cornerRadius = 0.06;
+
+        const faceColorConfig = {
+            front: 0xFFFFFF,
+            back: 0xFFFFFF,
+            left: 0xFFFFFF,
+            right: 0xFFFFFF,
+            top: 0xFFFFFF,
+            bottom: 0x00BB77
+        };
+
+        const tileGeometry0 = createRoundedBoxGeometry(
+            tileWidth,
+            tileHeight,
+            tileDepth,
+            cornerRadius,
+            8
+        );
+        tileGeometry0.rotateX(-Math.PI / 2);
+        applyFaceColors(tileGeometry0, faceColorConfig);
+
+        const tileGeometry1 = createRoundedBoxGeometry(
+            tileWidth,
+            tileHeight,
+            tileDepth,
+            cornerRadius,
+            8
+        );
+        tileGeometry1.rotateX(-Math.PI / 2);
+        applyFaceColors(tileGeometry1, faceColorConfig);
+
+        const tileGeometry2 = createRoundedBoxGeometry(
+            tileWidth,
+            tileHeight,
+            tileDepth,
+            cornerRadius,
+            8
+        );
+        tileGeometry2.rotateX(-Math.PI / 2);
+        applyFaceColors(tileGeometry2, faceColorConfig);
+
+        function applySideBandShader(material) {
+            const sideBandBottomY = -tileDepth / 2;
+            const sideBandSolidTopY = sideBandBottomY + tileDepth * 0.21;
+            const sideBandFadeTopY = sideBandBottomY + tileDepth * 0.3;
+
+            material.onBeforeCompile = (shader) => {
+                shader.uniforms.uJadeColor = { value: new THREE.Color(0x00bb77) };
+                shader.uniforms.uSolidTopY = { value: sideBandSolidTopY };
+                shader.uniforms.uFadeTopY = { value: sideBandFadeTopY };
+
+                shader.vertexShader = shader.vertexShader
+                    .replace(
+                        '#include <common>',
+                        `#include <common>
+varying float vLocalY;
+varying vec3 vObjNormal;`
+                    )
+                    .replace(
+                        '#include <defaultnormal_vertex>',
+                        `#include <defaultnormal_vertex>
+vObjNormal = normalize( objectNormal );`
+                    )
+                    .replace(
+                        '#include <begin_vertex>',
+                        `#include <begin_vertex>
+vLocalY = position.y;`
+                    );
+
+                shader.fragmentShader = shader.fragmentShader
+                    .replace(
+                        '#include <common>',
+                        `#include <common>
+varying float vLocalY;
+varying vec3 vObjNormal;
+uniform vec3 uJadeColor;
+uniform float uSolidTopY;
+uniform float uFadeTopY;`
+                    )
+                    .replace(
+                        '#include <color_fragment>',
+                        `#include <color_fragment>
+{
+    float edgeBlend = 1.0 - smoothstep( uSolidTopY, uFadeTopY, vLocalY );
+    float sideAmt = 1.0 - smoothstep( 0.38, 0.94, abs( vObjNormal.y ) );
+    float bandMix = edgeBlend * sideAmt;
+    diffuseColor.rgb = mix( diffuseColor.rgb, uJadeColor, bandMix );
+}
+`
+                    );
+            };
+        }
+
+        const bodyMaterial0 = new THREE.MeshStandardMaterial({
+            vertexColors: true,
+            roughness: 0.25,
+            metalness: 0.02
+        });
+        applySideBandShader(bodyMaterial0);
+
+        const bodyMaterial1 = new THREE.MeshStandardMaterial({
+            vertexColors: true,
+            roughness: 0.25,
+            metalness: 0.02
+        });
+        applySideBandShader(bodyMaterial1);
+
+        const bodyMaterial2 = new THREE.MeshStandardMaterial({
+            vertexColors: true,
+            roughness: 0.25,
+            metalness: 0.02
+        });
+        applySideBandShader(bodyMaterial2);
+
+        const faceTexture0 = createTileFaceTexture();
+        const faceMaterial0 = new THREE.MeshStandardMaterial({
+            map: faceTexture0,
+            roughness: 0.25,
+            metalness: 0.02
+        });
+        const faceGeometry0 = new THREE.PlaneGeometry(
+            tileWidth - cornerRadius * 1.2,
+            tileHeight - cornerRadius * 1.2
+        );
+
+        const faceTexture1 = createGreenDragonTexture();
+        const faceMaterial1 = new THREE.MeshStandardMaterial({
+            map: faceTexture1,
+            roughness: 0.25,
+            metalness: 0.02
+        });
+        const faceGeometry1 = new THREE.PlaneGeometry(
+            tileWidth - cornerRadius * 1.2,
+            tileHeight - cornerRadius * 1.2
+        );
+
+        const faceTexture2 = createWhiteDragonTexture();
+        const faceMaterial2 = new THREE.MeshStandardMaterial({
+            map: faceTexture2,
+            roughness: 0.25,
+            metalness: 0.02
+        });
+        const faceGeometry2 = new THREE.PlaneGeometry(
+            tileWidth - cornerRadius * 1.2,
+            tileHeight - cornerRadius * 1.2
+        );
+
+        const mahjongTileGroup = new THREE.Group();
+        mahjongTileGroup.position.set(0.165, -1, 0);
+
+        function configureTileMesh(mesh, worldX, worldY, worldZ, rotX, rotY, faceGeometry, faceMaterial, parent) {
+            mesh.castShadow = true;
+            mesh.receiveShadow = false;
+            mesh.scale.setScalar(0.375);
+            mesh.position.set(worldX, worldY, worldZ);
+            mesh.rotation.x = rotX;
+            mesh.rotation.y = rotY;
+            mesh.userData.baseY = worldY;
+
+            const faceMesh = new THREE.Mesh(faceGeometry, faceMaterial);
+            faceMesh.rotation.x = -Math.PI / 2;
+            faceMesh.position.set(0, tileDepth / 2 + 0.001, 0);
+            mesh.add(faceMesh);
+
+            parent.add(mesh);
+        }
+
+        const tileRedDragon = new THREE.Mesh(tileGeometry0, bodyMaterial0);
+        const tileGreenDragon = new THREE.Mesh(tileGeometry1, bodyMaterial1);
+        const tileWhiteDragon = new THREE.Mesh(tileGeometry2, bodyMaterial2);
+
+        configureTileMesh(tileRedDragon, 0, 0, 0, 0.6, -0.75, faceGeometry0, faceMaterial0, mahjongTileGroup);
+        configureTileMesh(tileGreenDragon, -0.33, 0.175, -0.3, 0.6, -0.75, faceGeometry1, faceMaterial1, mahjongTileGroup);
+        const tileStackSepY = tileDepth * 0.375;
+        configureTileMesh(tileWhiteDragon, -0.33, 0.11 + tileStackSepY, -0.1, 0.6, -0.75, faceGeometry2, faceMaterial2, mahjongTileGroup);
+
+        scene.add(mahjongTileGroup);
+
+        const thumpClock = new THREE.Clock();
+        const THUMP_CYCLE = 7;
+        const THUMP_OVERSHOOT = -0.02;
+
+        function earthquakeThumpY(localT, totalDur, peakH) {
+            if (localT < 0 || localT >= totalDur) return 0;
+            const tRise = totalDur * (0.15 / 0.4);
+            const tOvershootEnd = totalDur * (0.28 / 0.4);
+            if (localT < tRise) {
+                const p = localT / tRise;
+                return peakH * (1 - Math.pow(1 - p, 3));
+            }
+            if (localT < tOvershootEnd) {
+                const p = (localT - tRise) / (tOvershootEnd - tRise);
+                return peakH + (THUMP_OVERSHOOT - peakH) * p;
+            }
+            const p = (localT - tOvershootEnd) / (totalDur - tOvershootEnd);
+            return THUMP_OVERSHOOT * (1 - p) * (1 - p);
+        }
+
+        function onResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+        window.addEventListener('resize', onResize);
+
+        function animate() {
+            requestAnimationFrame(animate);
+
+            const cycleT = thumpClock.getElapsedTime() % THUMP_CYCLE;
+            tileRedDragon.position.y = tileRedDragon.userData.baseY + earthquakeThumpY(cycleT, 0.7, 0.18);
+            tileGreenDragon.position.y = tileGreenDragon.userData.baseY + earthquakeThumpY(cycleT, 0.6, 0.12);
+            tileWhiteDragon.position.y = tileWhiteDragon.userData.baseY + earthquakeThumpY(cycleT, 0.65, 0.16);
+
+            renderer.render(scene, camera);
+        }
+        animate();
+    </script>
+</body>
+</html>

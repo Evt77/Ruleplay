@@ -1,0 +1,704 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mono Deal — Three.js Card</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jost:wght@400;700&display=swap" />
+  <style>
+    * { margin: 0; box-sizing: border-box; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #FAF9F6;
+    }
+    canvas { display: block; }
+  </style>
+</head>
+<body>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"
+      }
+    }
+  </script>
+
+  <script type="module">
+    import * as THREE from 'three';
+
+    const cardW = 1.0;
+    const cardH = 1.4;
+    const cardD = 0.012;
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0xFAF9F6);
+
+    const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 100);
+    camera.position.set(0, 0, 3.2);
+    camera.lookAt(0, 0, 0);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    document.body.appendChild(renderer.domElement);
+
+    scene.add(new THREE.AmbientLight(0xffffff, 1.0));
+
+    const keyLight = new THREE.DirectionalLight(0xffffff, 1.2);
+    keyLight.position.set(-2.5, 3.5, 4);
+    scene.add(keyLight);
+
+    const fillLight = new THREE.DirectionalLight(0xffffff, 0.35);
+    fillLight.position.set(3, -2, -2);
+    scene.add(fillLight);
+
+    function createDealBreakerTexture() {
+      const cw = 512;
+      const ch = 717;
+      const canvas = document.createElement('canvas');
+      canvas.width = cw;
+      canvas.height = ch;
+      const ctx = canvas.getContext('2d');
+
+      function drawTexture() {
+        ctx.clearRect(0, 0, cw, ch);
+        ctx.fillStyle = '#C8A8D8';
+        ctx.fillRect(0, 0, cw, ch);
+        ctx.strokeStyle = '#000000';
+        ctx.lineWidth = 3;
+        ctx.strokeRect(4, 4, cw - 8, ch - 8);
+
+        const r2Inset = 28 + 6;
+        const r3Inset = r2Inset + 20;
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(r2Inset, r2Inset, cw - r2Inset * 2, ch - r2Inset * 2);
+        ctx.rect(r3Inset, r3Inset, cw - r3Inset * 2, ch - r3Inset * 2);
+        ctx.clip('evenodd');
+
+        ctx.strokeStyle = '#000000';
+        ctx.lineWidth = 1;
+        const spacing = 6;
+        for (let d = -ch; d <= cw; d += spacing) {
+          ctx.beginPath();
+          ctx.moveTo(d, 0);
+          ctx.lineTo(d + ch, ch);
+          ctx.stroke();
+
+          ctx.beginPath();
+          ctx.moveTo(d, ch);
+          ctx.lineTo(d + ch, 0);
+          ctx.stroke();
+        }
+        ctx.restore();
+
+        ctx.strokeStyle = '#000000';
+        ctx.lineWidth = 2;
+
+        let inset = 28;
+        ctx.strokeRect(inset, inset, cw - inset * 2, ch - inset * 2);
+        inset += 6;
+        ctx.strokeRect(inset, inset, cw - inset * 2, ch - inset * 2);
+        inset += 20;
+        ctx.strokeRect(inset, inset, cw - inset * 2, ch - inset * 2);
+        inset += 12;
+        ctx.strokeRect(inset, inset, cw - inset * 2, ch - inset * 2);
+
+        const r4Inset = inset;
+        const r4W = cw - r4Inset * 2;
+        const r4H = ch - r4Inset * 2;
+        ctx.fillStyle = 'rgba(0, 0, 0, .06)';
+        for (let i = 0; i < 20000; i++) {
+          const dot = Math.random() < 0.5 ? 1 : 2;
+          const x = r4Inset + Math.random() * r4W;
+          const y = r4Inset + Math.random() * r4H;
+          ctx.fillRect(x, y, dot, dot);
+        }
+
+        const circleGap = 18;
+        const circleR = Math.min(cw - r4Inset * 2, ch - r4Inset * 2) * 0.5 - circleGap;
+        ctx.beginPath();
+        ctx.arc(cw * 0.5, ch * 0.5, circleR, 0, Math.PI * 2);
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fill();
+        ctx.strokeStyle = '#000000';
+        ctx.lineWidth = 15;
+        ctx.stroke();
+
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+
+        ctx.fillStyle = '#000000';
+        ctx.font = 'bold 40px Jost, sans-serif';
+        ctx.fillText('ACTION CARD', cw * 0.5, r4Inset + (ch * 0.5 - circleR - r4Inset) * 0.5);
+
+        ctx.fillStyle = '#000000';
+        ctx.font = 'bold 56px Jost, sans-serif';
+        ctx.fillText('DEAL', cw * 0.5, ch * 0.5 - 24);
+        ctx.fillText('BREAKER', cw * 0.5, ch * 0.5 + 34);
+
+        ctx.fillStyle = '#000000';
+        ctx.font = '500 20px Jost, sans-serif';
+        const lineSpacing = 26;
+        const descY = ch * 0.5 + circleR + 38;
+        ctx.fillText('Steal a complete set of properties', cw * 0.5, descY);
+        ctx.fillText('from any player. (Includes any', cw * 0.5, descY + lineSpacing);
+        ctx.fillText('buildings.) Play into center to use.', cw * 0.5, descY + lineSpacing * 2);
+
+        ctx.beginPath();
+        ctx.arc(55, 55, 38, 0, Math.PI * 2);
+        ctx.fillStyle = '#C8A8D8';
+        ctx.fill();
+        ctx.strokeStyle = '#A10000';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        ctx.fillStyle = '#000000';
+        ctx.font = 'bold 27px Jost, sans-serif';
+        ctx.save();
+        ctx.translate(55, 55);
+        ctx.rotate(Math.PI / 2);
+        ctx.fillText('¥5m', 0, 0);
+        ctx.restore();
+        ctx.beginPath();
+        ctx.arc(55, 55, 42  , 0, Math.PI * 2);
+        ctx.strokeStyle = '#A10000';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.arc(cw - 55, ch - 55, 38, 0, Math.PI * 2);
+        ctx.fillStyle = '#C8A8D8';
+        ctx.fill();
+        ctx.strokeStyle = '#A10000';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        ctx.fillStyle = '#000000';
+        ctx.font = 'bold 27px Jost, sans-serif';
+        ctx.save();
+        ctx.translate(cw - 55, ch - 55);
+        ctx.rotate(Math.PI / 2);
+        ctx.fillText('¥5m', 0, 0);
+        ctx.restore();
+        ctx.beginPath();
+        ctx.arc(cw - 55, ch - 55, 42, 0, Math.PI * 2);
+        ctx.strokeStyle = '#A10000';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+    }
+
+      const fontReady = document.fonts
+        ? Promise.all([
+            document.fonts.load('700 28px Jost'),
+            document.fonts.load('700 56px Jost'),
+            document.fonts.load('700 22px Jost'),
+            document.fonts.load('400 20px Jost'),
+          ])
+        : Promise.resolve();
+
+      drawTexture();
+
+      const texture = new THREE.CanvasTexture(canvas);
+      texture.colorSpace = THREE.SRGBColorSpace;
+      texture.anisotropy = 8;
+      fontReady.then(() => {
+        drawTexture();
+        texture.needsUpdate = true;
+      });
+      return texture;
+    }
+
+    function createJustSayNoTexture() {
+      const cw = 512;
+      const ch = 717;
+      const canvas = document.createElement('canvas');
+      canvas.width = cw;
+      canvas.height = ch;
+      const ctx = canvas.getContext('2d');
+
+      function drawTexture() {
+        ctx.clearRect(0, 0, cw, ch);
+        ctx.fillStyle = '#BADCDE';
+        ctx.fillRect(0, 0, cw, ch);
+        ctx.strokeStyle = '#000000';
+        ctx.lineWidth = 3;
+        ctx.strokeRect(4, 4, cw - 8, ch - 8);
+
+        const r2Inset = 28 + 6;
+        const r3Inset = r2Inset + 20;
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(r2Inset, r2Inset, cw - r2Inset * 2, ch - r2Inset * 2);
+        ctx.rect(r3Inset, r3Inset, cw - r3Inset * 2, ch - r3Inset * 2);
+        ctx.clip('evenodd');
+
+        ctx.strokeStyle = '#000000';
+        ctx.lineWidth = 1;
+        const spacing = 6;
+        for (let d = -ch; d <= cw; d += spacing) {
+          ctx.beginPath();
+          ctx.moveTo(d, 0);
+          ctx.lineTo(d + ch, ch);
+          ctx.stroke();
+
+          ctx.beginPath();
+          ctx.moveTo(d, ch);
+          ctx.lineTo(d + ch, 0);
+          ctx.stroke();
+        }
+        ctx.restore();
+
+        ctx.strokeStyle = '#000000';
+        ctx.lineWidth = 2;
+
+        let inset = 28;
+        ctx.strokeRect(inset, inset, cw - inset * 2, ch - inset * 2);
+        inset += 6;
+        ctx.strokeRect(inset, inset, cw - inset * 2, ch - inset * 2);
+        inset += 20;
+        ctx.strokeRect(inset, inset, cw - inset * 2, ch - inset * 2);
+        inset += 12;
+        ctx.strokeRect(inset, inset, cw - inset * 2, ch - inset * 2);
+
+        const r4Inset = inset;
+        const r4W = cw - r4Inset * 2;
+        const r4H = ch - r4Inset * 2;
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.06)';
+        for (let i = 0; i < 20000; i++) {
+          const dot = Math.random() < 0.5 ? 1 : 2;
+          const x = r4Inset + Math.random() * r4W;
+          const y = r4Inset + Math.random() * r4H;
+          ctx.fillRect(x, y, dot, dot);
+        }
+
+        const circleGap = 18;
+        const circleR = Math.min(cw - r4Inset * 2, ch - r4Inset * 2) * 0.5 - circleGap;
+        ctx.beginPath();
+        ctx.arc(cw * 0.5, ch * 0.5, circleR, 0, Math.PI * 2);
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fill();
+        ctx.strokeStyle = '#000000';
+        ctx.lineWidth = 15;
+        ctx.stroke();
+
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+
+        ctx.fillStyle = '#000000';
+        ctx.font = 'bold 40px Jost, sans-serif';
+        ctx.fillText('ACTION CARD', cw * 0.5, r4Inset + (ch * 0.5 - circleR - r4Inset) * 0.5);
+
+        ctx.fillStyle = '#000000';
+        ctx.font = 'bold 56px Jost, sans-serif';
+        ctx.fillText('JUST', cw * 0.5, ch * 0.5 - 34);
+        ctx.fillText('SAY NO!', cw * 0.5, ch * 0.5 + 34);
+
+        ctx.fillStyle = '#000000';
+        ctx.font = '500 20px Jost, sans-serif';
+        const lineSpacing = 26;
+        const descY = ch * 0.5 + circleR + 38;
+        ctx.fillText('Use any time when an action card', cw * 0.5, descY);
+        ctx.fillText('is played against you. Play into', cw * 0.5, descY + lineSpacing);
+        ctx.fillText('the center to use.', cw * 0.5, descY + lineSpacing * 2);
+
+        ctx.beginPath();
+        ctx.arc(55, 55, 38, 0, Math.PI * 2);
+        ctx.fillStyle = '#BADCDE';
+        ctx.fill();
+        ctx.strokeStyle = '#A10000';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        ctx.fillStyle = '#000000';
+        ctx.font = 'bold 27px Jost, sans-serif';
+        ctx.save();
+        ctx.translate(55, 55);
+        ctx.rotate(Math.PI / 2);
+        ctx.fillText('¥4m', 0, 0);
+        ctx.restore();
+        ctx.beginPath();
+        ctx.arc(55, 55, 42  , 0, Math.PI * 2);
+        ctx.strokeStyle = '#A10000';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.arc(cw - 55, ch - 55, 38, 0, Math.PI * 2);
+        ctx.fillStyle = '#BADCDE';
+        ctx.fill();
+        ctx.strokeStyle = '#A10000';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        ctx.fillStyle = '#000000';
+        ctx.font = 'bold 27px Jost, sans-serif';
+        ctx.save();
+        ctx.translate(cw - 55, ch - 55);
+        ctx.rotate(Math.PI / 2);
+        ctx.fillText('¥4m', 0, 0);
+        ctx.restore();
+        ctx.beginPath();
+        ctx.arc(cw - 55, ch - 55, 42, 0, Math.PI * 2);
+        ctx.strokeStyle = '#A10000';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+    }
+
+      const fontReady = document.fonts
+        ? Promise.all([
+            document.fonts.load('700 28px Jost'),
+            document.fonts.load('700 56px Jost'),
+            document.fonts.load('700 22px Jost'),
+            document.fonts.load('400 20px Jost'),
+          ])
+        : Promise.resolve();
+
+      drawTexture();
+
+      const texture = new THREE.CanvasTexture(canvas);
+      texture.colorSpace = THREE.SRGBColorSpace;
+      texture.anisotropy = 8;
+      fontReady.then(() => {
+        drawTexture();
+        texture.needsUpdate = true;
+      });
+      return texture;
+    }
+
+    function createSlyDealTexture() {
+      const cw = 512;
+      const ch = 717;
+      const canvas = document.createElement('canvas');
+      canvas.width = cw;
+      canvas.height = ch;
+      const ctx = canvas.getContext('2d');
+
+      function drawTexture() {
+        ctx.clearRect(0, 0, cw, ch);
+        ctx.fillStyle = '#E5E8CD';
+        ctx.fillRect(0, 0, cw, ch);
+        ctx.strokeStyle = '#000000';
+        ctx.lineWidth = 3;
+        ctx.strokeRect(4, 4, cw - 8, ch - 8);
+
+        const r2Inset = 28 + 6;
+        const r3Inset = r2Inset + 20;
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(r2Inset, r2Inset, cw - r2Inset * 2, ch - r2Inset * 2);
+        ctx.rect(r3Inset, r3Inset, cw - r3Inset * 2, ch - r3Inset * 2);
+        ctx.clip('evenodd');
+
+        ctx.strokeStyle = '#000000';
+        ctx.lineWidth = 1;
+        const spacing = 6;
+        for (let d = -ch; d <= cw; d += spacing) {
+          ctx.beginPath();
+          ctx.moveTo(d, 0);
+          ctx.lineTo(d + ch, ch);
+          ctx.stroke();
+
+          ctx.beginPath();
+          ctx.moveTo(d, ch);
+          ctx.lineTo(d + ch, 0);
+          ctx.stroke();
+        }
+        ctx.restore();
+
+        ctx.strokeStyle = '#000000';
+        ctx.lineWidth = 2;
+
+        let inset = 28;
+        ctx.strokeRect(inset, inset, cw - inset * 2, ch - inset * 2);
+        inset += 6;
+        ctx.strokeRect(inset, inset, cw - inset * 2, ch - inset * 2);
+        inset += 20;
+        ctx.strokeRect(inset, inset, cw - inset * 2, ch - inset * 2);
+        inset += 12;
+        ctx.strokeRect(inset, inset, cw - inset * 2, ch - inset * 2);
+
+        const r4Inset = inset;
+        const r4W = cw - r4Inset * 2;
+        const r4H = ch - r4Inset * 2;
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.06)';
+        for (let i = 0; i < 20000; i++) {
+          const dot = Math.random() < 0.5 ? 1 : 2;
+          const x = r4Inset + Math.random() * r4W;
+          const y = r4Inset + Math.random() * r4H;
+          ctx.fillRect(x, y, dot, dot);
+        }
+
+        const circleGap = 18;
+        const circleR = Math.min(cw - r4Inset * 2, ch - r4Inset * 2) * 0.5 - circleGap;
+        ctx.beginPath();
+        ctx.arc(cw * 0.5, ch * 0.5, circleR, 0, Math.PI * 2);
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fill();
+        ctx.strokeStyle = '#000000';
+        ctx.lineWidth = 15;
+        ctx.stroke();
+
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+
+        ctx.fillStyle = '#000000';
+        ctx.font = 'bold 40px Jost, sans-serif';
+        ctx.fillText('ACTION CARD', cw * 0.5, r4Inset + (ch * 0.5 - circleR - r4Inset) * 0.5);
+
+        ctx.fillStyle = '#000000';
+        ctx.font = 'bold 56px Jost, sans-serif';
+        ctx.fillText('SLY', cw * 0.5, ch * 0.5 - 34);
+        ctx.fillText('DEAL', cw * 0.5, ch * 0.5 + 34);
+
+        ctx.fillStyle = '#000000';
+        ctx.font = '500 20px Jost, sans-serif';
+        const lineSpacing = 26;
+        const descY = ch * 0.5 + circleR + 38;
+        ctx.fillText('Steal a property from the player', cw * 0.5, descY);
+        ctx.fillText('of your choice. (Cannot be part', cw * 0.5, descY + lineSpacing);
+        ctx.fillText('of a full set.) Play into center to use.', cw * 0.5, descY + lineSpacing * 2);
+
+        ctx.beginPath();
+        ctx.arc(55, 55, 38, 0, Math.PI * 2);
+        ctx.fillStyle = '#E5E8CD';
+        ctx.fill();
+        ctx.strokeStyle = '#A10000';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        ctx.fillStyle = '#000000';
+        ctx.font = 'bold 27px Jost, sans-serif';
+        ctx.save();
+        ctx.translate(55, 55);
+        ctx.rotate(Math.PI / 2);
+        ctx.fillText('¥3m', 0, 0);
+        ctx.restore();
+        ctx.beginPath();
+        ctx.arc(55, 55, 42  , 0, Math.PI * 2);
+        ctx.strokeStyle = '#A10000';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.arc(cw - 55, ch - 55, 38, 0, Math.PI * 2);
+        ctx.fillStyle = '#E5E8CD';
+        ctx.fill();
+        ctx.strokeStyle = '#A10000';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        ctx.fillStyle = '#000000';
+        ctx.font = 'bold 27px Jost, sans-serif';
+        ctx.save();
+        ctx.translate(cw - 55, ch - 55);
+        ctx.rotate(Math.PI / 2);
+        ctx.fillText('¥3m', 0, 0);
+        ctx.restore();
+        ctx.beginPath();
+        ctx.arc(cw - 55, ch - 55, 42, 0, Math.PI * 2);
+        ctx.strokeStyle = '#A10000';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+    }
+
+      const fontReady = document.fonts
+        ? Promise.all([
+            document.fonts.load('700 28px Jost'),
+            document.fonts.load('700 56px Jost'),
+            document.fonts.load('700 22px Jost'),
+            document.fonts.load('400 20px Jost'),
+          ])
+        : Promise.resolve();
+
+      drawTexture();
+
+      const texture = new THREE.CanvasTexture(canvas);
+      texture.colorSpace = THREE.SRGBColorSpace;
+      texture.anisotropy = 8;
+      fontReady.then(() => {
+        drawTexture();
+        texture.needsUpdate = true;
+      });
+      return texture;
+    }
+
+    const cardMat = new THREE.MeshBasicMaterial({
+      color: 0xE4E4E4,
+    });
+
+    const cornerR = 0.08;
+    const hw = cardW * 0.5;
+    const hh = cardH * 0.5;
+    const cardShape = new THREE.Shape();
+    cardShape.moveTo(-hw + cornerR, -hh);
+    cardShape.lineTo(hw - cornerR, -hh);
+    cardShape.quadraticCurveTo(hw, -hh, hw, -hh + cornerR);
+    cardShape.lineTo(hw, hh - cornerR);
+    cardShape.quadraticCurveTo(hw, hh, hw - cornerR, hh);
+    cardShape.lineTo(-hw + cornerR, hh);
+    cardShape.quadraticCurveTo(-hw, hh, -hw, hh - cornerR);
+    cardShape.lineTo(-hw, -hh + cornerR);
+    cardShape.quadraticCurveTo(-hw, -hh, -hw + cornerR, -hh);
+    const cardGeometry = new THREE.ExtrudeGeometry(cardShape, {
+      depth: cardD,
+      bevelEnabled: false,
+    });
+    cardGeometry.translate(0, 0, -cardD * 0.5);
+
+    const card = new THREE.Mesh(cardGeometry, cardMat);
+
+    const dealBreakerMat = new THREE.MeshBasicMaterial({
+        map: createDealBreakerTexture(),
+        transparent: true,
+    });
+    const dealBreakerPlane = new THREE.Mesh(new THREE.PlaneGeometry(cardW * 0.90, cardH * 0.90), dealBreakerMat);
+    dealBreakerPlane.position.z = 0.007;
+    card.add(dealBreakerPlane);
+
+    const cardGeometry2 = new THREE.ExtrudeGeometry(cardShape, {
+      depth: cardD,
+      bevelEnabled: false,
+    });
+    cardGeometry2.translate(0, 0, -cardD * 0.5);
+
+    const cardMat2 = new THREE.MeshBasicMaterial({
+      color: 0xE4E4E4,
+    });
+
+    const cardJustSayNo = new THREE.Mesh(cardGeometry2, cardMat2);
+
+    const justSayNoMat = new THREE.MeshBasicMaterial({
+      map: createJustSayNoTexture(),
+      transparent: true,
+    });
+    const justSayNoPlane = new THREE.Mesh(
+      new THREE.PlaneGeometry(cardW * 0.90, cardH * 0.90),
+      justSayNoMat
+    );
+    justSayNoPlane.position.z = 0.007;
+    cardJustSayNo.add(justSayNoPlane);
+
+    const cardGeometry3 = new THREE.ExtrudeGeometry(cardShape, {
+      depth: cardD,
+      bevelEnabled: false,
+    });
+    cardGeometry3.translate(0, 0, -cardD * 0.5);
+
+    const cardMat3 = new THREE.MeshBasicMaterial({
+      color: 0xE4E4E4,
+    });
+
+    const cardSlyDeal = new THREE.Mesh(cardGeometry3, cardMat3);
+
+    const slyDealMat = new THREE.MeshBasicMaterial({
+      map: createSlyDealTexture(),
+      transparent: true,
+    });
+    const slyDealPlane = new THREE.Mesh(
+      new THREE.PlaneGeometry(cardW * 0.90, cardH * 0.90),
+      slyDealMat
+    );
+    slyDealPlane.position.z = 0.007;
+    cardSlyDeal.add(slyDealPlane);
+
+    function applyCardPose(mesh, pose) {
+      mesh.position.set(pose.x, pose.y, pose.z);
+      mesh.quaternion.setFromEuler(new THREE.Euler(0, 0, pose.rotZ));
+    }
+
+    card.userData.rest = { x: 0, y: 0, z: 0, rotZ: 0 };
+    cardJustSayNo.userData.rest = { x: 0.5, y: -0.1, z: -0.05, rotZ: -0.4 };
+    cardSlyDeal.userData.rest = { x: -0.5, y: -0.1, z: -0.05, rotZ: 0.4 };
+
+    cardJustSayNo.userData.squeeze = { x: 0, y: 0.04, z: -0.04, rotZ: 0 };
+    cardSlyDeal.userData.squeeze = { x: 0, y: -0.04, z: -0.05, rotZ: 0 };
+    card.userData.squeeze = { x: 0, y: 0.12, z: 0, rotZ: 0 };
+
+    cardJustSayNo.userData.overshoot = { x: 0.58, y: -0.1, z: -0.05, rotZ: -0.48 };
+    cardSlyDeal.userData.overshoot = { x: -0.58, y: -0.1, z: -0.05, rotZ: 0.48 };
+    card.userData.overshoot = { x: 0, y: 0, z: 0, rotZ: 0 };
+
+    card.scale.setScalar(0.8);
+    applyCardPose(card, card.userData.rest);
+    scene.add(card);
+
+    cardJustSayNo.scale.setScalar(0.8);
+    applyCardPose(cardJustSayNo, cardJustSayNo.userData.rest);
+    scene.add(cardJustSayNo);
+
+    cardSlyDeal.scale.setScalar(0.8);
+    applyCardPose(cardSlyDeal, cardSlyDeal.userData.rest);
+    scene.add(cardSlyDeal);
+
+    const clock = new THREE.Clock();
+    const idleCycle = 7;
+    const squeezeDur = 0.3;
+    const springDur = 0.35;
+    const settleDur = 0.25;
+    const activeDur = squeezeDur + springDur + settleDur;
+
+    function easeInOutCubic(t) {
+      const x = Math.max(0, Math.min(1, t));
+      return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+    }
+
+    function lerpPose(a, b, t) {
+      return {
+        x: a.x + (b.x - a.x) * t,
+        y: a.y + (b.y - a.y) * t,
+        z: a.z + (b.z - a.z) * t,
+        rotZ: a.rotZ + (b.rotZ - a.rotZ) * t,
+      };
+    }
+
+    function onResize() {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    }
+    window.addEventListener('resize', onResize);
+
+    function animate() {
+      requestAnimationFrame(animate);
+
+      const t = clock.getElapsedTime() % idleCycle;
+      const cardsIdle = [card, cardJustSayNo, cardSlyDeal];
+
+      for (const mesh of cardsIdle) {
+        const rest = mesh.userData.rest;
+        const squeeze = mesh.userData.squeeze;
+        const overshoot = mesh.userData.overshoot;
+        let pose;
+
+        if (t < squeezeDur) {
+          pose = lerpPose(rest, squeeze, easeInOutCubic(t / squeezeDur));
+        } else if (t < squeezeDur + springDur) {
+          pose = lerpPose(
+            squeeze,
+            overshoot,
+            easeInOutCubic((t - squeezeDur) / springDur)
+          );
+        } else if (t < activeDur) {
+          pose = lerpPose(
+            overshoot,
+            rest,
+            easeInOutCubic((t - squeezeDur - springDur) / settleDur)
+          );
+        } else {
+          pose = { ...rest };
+        }
+
+        applyCardPose(mesh, pose);
+      }
+
+      renderer.render(scene, camera);
+    }
+
+    requestAnimationFrame(animate);
+  </script>
+</body>
+</html>
